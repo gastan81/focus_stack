@@ -611,10 +611,25 @@ async function resultFile() {
   return new File([blob], base + (png ? '.png' : '.jpg'), { type: blob.type });
 }
 
+const toBase64 = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1] || '');
+  r.onerror = () => rej(new Error('Couldn’t read the image.'));
+  r.readAsDataURL(blob);
+});
+const android = window.AndroidBridge || null;
+
 $('saveBtn').addEventListener('click', async () => {
   if (!result) return;
   try {
     const file = await resultFile();
+    if (android) {
+      msg('Saving…');
+      const r = android.saveImage(await toBase64(file), file.name, file.type);
+      if (r === 'ok') msg(`Saved ${file.name} to your gallery, in the “Focus stack” album.`);
+      else msg(r, true);
+      return;
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(file); a.download = file.name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -628,10 +643,16 @@ try {
   const probe = new File([new Blob(['x'], { type: 'image/png' })], 'x.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [probe] })) $('shareBtn').hidden = false;
 } catch (e) {}
+if (android) { $('shareBtn').hidden = false; $('shareBtn').textContent = 'Share'; }
 $('shareBtn').addEventListener('click', async () => {
   if (!result) return;
   try {
     const file = await resultFile();
+    if (android) {
+      const r = android.shareImage(await toBase64(file), file.name, file.type);
+      if (r !== 'ok') msg(r, true);
+      return;
+    }
     await navigator.share({ files: [file], title: 'Focus stack' });
   } catch (e) {
     if (e && e.name === 'AbortError') return;
@@ -650,11 +671,29 @@ $('installBtn').addEventListener('click', async () => {
   installEvt = null; $('installBtn').hidden = true;
 });
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !android) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-// Files shared into the app from another app arrive via the service worker.
+// Android app: files shared from another app are handed over here.
+window.focusStackReceive = async items => {
+  if (busy) { msg('Wait until stacking finishes, then share the file again.', true); return; }
+  try {
+    if (!items || !items.length) throw new Error();
+    msg('Opening the shared file…');
+    const files = [];
+    for (const it of items) {
+      const res = await fetch(it.url);
+      const blob = await res.blob();
+      files.push(new File([blob], it.name || 'shared', { type: it.type || blob.type }));
+    }
+    load(files);
+  } catch (e) {
+    msg('Couldn’t open the shared file. Try choosing it with the button instead.', true);
+  }
+};
+
+// Installed web app: files shared from another app arrive via the service worker.
 (async () => {
   if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return;
   history.replaceState(null, '', location.pathname);
