@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Focus stack</title>
+<meta name="description" content="Merge a focus-pull video into one photo that’s sharp from front to back.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#ECEEF1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F151C" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ECEEF1; --panel:#FFFFFF; --ink:#16202B; --muted:#5A6573; --line:#D2D7DD;
+  --accent:#C81E63; --accent-ink:#FFFFFF; --stage:#DADFE4; --field:#F4F6F8;
+  color-scheme: light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F151C; --panel:#17202A; --ink:#E6EBF0; --muted:#94A1AF; --line:#2A3542;
+    --accent:#FF5A92; --accent-ink:#22040F; --stage:#0A0F14; --field:#1E2935;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F151C; --panel:#17202A; --ink:#E6EBF0; --muted:#94A1AF; --line:#2A3542;
+  --accent:#FF5A92; --accent-ink:#22040F; --stage:#0A0F14; --field:#1E2935;
+  color-scheme: dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Familjen Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size:16px; line-height:1.45;
+}
+header{max-width:1240px; margin:0 auto; padding:2.2rem 1.25rem 1.2rem}
+.title{
+  margin:0; font-size:clamp(2.6rem, 7vw, 4.6rem); font-weight:700; letter-spacing:-0.03em; line-height:1;
+}
+.title span{display:inline-block}
+.lede{margin:.8rem 0 0; color:var(--muted); max-width:58ch; font-size:1.05rem}
+
+main{
+  max-width:1240px; margin:0 auto; padding:0 1.25rem 3rem;
+  display:grid; grid-template-columns:330px minmax(0,1fr); gap:1.25rem; align-items:start;
+}
+@media (max-width:860px){ main{grid-template-columns:1fr} }
+
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.1rem}
+.controls{display:flex; flex-direction:column; gap:1.1rem}
+
+.drop{
+  display:block; border:1.5px dashed var(--line); border-radius:10px; padding:1.1rem 1rem;
+  cursor:pointer; background:var(--field); transition:border-color .15s;
+}
+.drop:hover,.drop.over{border-color:var(--accent)}
+.drop:focus-within{outline:2px solid var(--accent); outline-offset:2px}
+.drop strong{display:block; font-size:1.05rem}
+.drop small{color:var(--muted); display:block; margin-top:.2rem}
+.drop input{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none}
+.filename{font-size:.9rem; color:var(--muted); margin-top:.5rem; word-break:break-all}
+
+fieldset{border:0; margin:0; padding:0; display:flex; flex-direction:column; gap:.9rem}
+fieldset[disabled]{opacity:.5}
+.row{display:flex; flex-direction:column; gap:.3rem}
+.row label,.lab{font-weight:600; font-size:.95rem; display:flex; justify-content:space-between; gap:.5rem}
+.row output{font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums}
+.hint{font-size:.85rem; color:var(--muted); margin:0}
+.pair{display:grid; grid-template-columns:1fr 1fr; gap:.6rem}
+input[type=number],select{
+  width:100%; font:inherit; color:var(--ink); background:var(--field);
+  border:1px solid var(--line); border-radius:8px; padding:.45rem .55rem;
+}
+input[type=range]{width:100%; accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent); width:1.05rem; height:1.05rem}
+.check{display:flex; align-items:center; gap:.55rem; font-weight:600; font-size:.95rem}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+.seg{display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:9px; overflow:hidden}
+.seg button{font:inherit; font-size:.92rem; padding:.45rem; border:0; background:var(--field); color:var(--ink); cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink); color:var(--bg)}
+
+.btn{
+  font:inherit; font-weight:600; font-size:1rem; border-radius:10px; padding:.7rem 1rem; cursor:pointer;
+  border:1px solid var(--ink); background:var(--ink); color:var(--bg);
+}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.btn.ghost{background:transparent; color:var(--ink)}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+.save{display:grid; grid-template-columns:110px 1fr; gap:.6rem}
+
+.stage-wrap{display:flex; flex-direction:column; gap:.75rem; min-width:0}
+.tabs{display:flex; gap:.3rem; flex-wrap:wrap}
+.tabs button{
+  font:inherit; font-size:.95rem; font-weight:500; padding:.4rem .85rem; border-radius:999px;
+  border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer;
+}
+.tabs button[aria-selected="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.tabs button:disabled{opacity:.4; cursor:not-allowed}
+.stage{
+  background:var(--stage); border-radius:14px; min-height:360px; position:relative;
+  display:flex; align-items:center; justify-content:center; overflow:hidden; padding:.6rem;
+}
+.stage video,.stage canvas{max-width:100%; max-height:72vh; display:block; border-radius:6px}
+.empty{color:var(--muted); text-align:center; max-width:36ch; padding:2rem 1rem}
+.empty b{color:var(--ink); display:block; font-size:1.15rem; margin-bottom:.3rem}
+.compare-ctl{display:none; align-items:center; gap:.7rem; font-size:.9rem; color:var(--muted)}
+.compare-ctl.on{display:flex}
+.compare-ctl input{flex:1}
+.legend{display:none; align-items:center; gap:.6rem; font-size:.9rem; color:var(--muted)}
+.legend.on{display:flex}
+.legend i{flex:1; height:10px; border-radius:5px; background:linear-gradient(90deg,#2B3A8C,#2FA39A,#F2D04B)}
+.status{display:flex; flex-direction:column; gap:.4rem; min-height:2.6rem}
+.status p{margin:0; font-size:.95rem}
+.status p.err{color:var(--accent); font-weight:600}
+.bar{height:6px; background:var(--line); border-radius:3px; overflow:hidden; display:none}
+.bar.on{display:block}
+.bar i{display:block; height:100%; width:0; background:var(--accent); transition:width .15s}
+.install{margin-top:1rem}
+.share{width:100%}
+.tips{font-size:.9rem; color:var(--muted)}
+.tips summary{cursor:pointer; color:var(--ink); font-weight:600}
+.tips ul{padding-left:1.1rem; margin:.5rem 0 0}
+.tips li{margin:.25rem 0}
+@media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="title" id="title" aria-label="Focus stack">Focus stack</h1>
+  <p class="lede">Load a video where the focus moves from near to far (or back). The page picks the sharpest part of every frame and merges them into one photo that’s sharp all the way through. Everything runs on your device; nothing is uploaded.</p>
+  <button class="btn ghost install" id="installBtn" type="button" hidden>Install app</button>
+</header>
+
+<main>
+  <aside class="panel controls">
+    <label class="drop" id="drop">
+      <strong>Choose a video</strong>
+      <small>or drop it here. A set of photos at different focus distances works too.</small>
+      <input type="file" id="file" accept="video/*,image/*" multiple>
+      <div class="filename" id="fname"></div>
+    </label>
+
+    <fieldset id="opts" disabled>
+      <div class="row" id="frameRow">
+        <label for="frames">Frames to use <output id="framesOut">24</output></label>
+        <input type="range" id="frames" min="5" max="80" value="24">
+      </div>
+      <div class="pair" id="rangeRow">
+        <div class="row"><label for="t0">Start (s)</label><input type="number" id="t0" min="0" step="0.1" value="0"></div>
+        <div class="row"><label for="t1">End (s)</label><input type="number" id="t1" min="0" step="0.1" value="0"></div>
+      </div>
+      <div class="row">
+        <label for="size">Output size</label>
+        <select id="size">
+          <option value="1280">Up to 1280 px</option>
+          <option value="1920" selected>Up to 1920 px</option>
+          <option value="2560">Up to 2560 px</option>
+          <option value="full">Full resolution</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" id="align" checked> Align frames</label>
+      <p class="hint" style="margin-top:-.6rem">Corrects shake and the slight zoom many lenses show while refocusing.</p>
+      <div class="row">
+        <label for="detail">Detail size <output id="detailOut">5</output></label>
+        <input type="range" id="detail" min="1" max="20" value="5">
+        <p class="hint">Smaller keeps fine detail; larger gives cleaner transitions on noisy footage.</p>
+      </div>
+      <div class="row">
+        <label for="blend">Blend crispness <output id="blendOut">3</output></label>
+        <input type="range" id="blend" min="1" max="6" value="3">
+      </div>
+      <button class="btn primary" id="go" type="button">Stack frames</button>
+    </fieldset>
+
+    <div class="row">
+      <span class="lab">Method</span>
+      <div class="seg" role="group" aria-label="Method">
+        <button type="button" id="mBlend" aria-pressed="true">Blend</button>
+        <button type="button" id="mSharp" aria-pressed="false">Pick sharpest</button>
+      </div>
+      <p class="hint">Blend gives smooth seams. Pick sharpest can be crisper but noisier. Switch any time after stacking.</p>
+    </div>
+    <label class="check"><input type="checkbox" id="crop" checked> Crop uneven edges</label>
+
+    <div class="save">
+      <select id="fmt" aria-label="File format"><option value="png">PNG</option><option value="jpg">JPEG</option></select>
+      <button class="btn" id="saveBtn" type="button" disabled>Save image</button>
+    </div>
+    <button class="btn ghost share" id="shareBtn" type="button" disabled hidden>Share or save to gallery</button>
+
+    <details class="tips">
+      <summary>Tips for good results</summary>
+      <ul>
+        <li>Use a tripod or rest the camera on something. Alignment fixes small shake, not big moves.</li>
+        <li>Keep the scene still. Moving leaves or people can leave ghosts.</li>
+        <li>Make sure the sweep reaches both the nearest and farthest parts you want sharp.</li>
+        <li>If an iPhone video won’t load, try Safari, or export it as MP4 (H.264).</li>
+      </ul>
+    </details>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="tabs" role="tablist" aria-label="View">
+      <button role="tab" id="vSource" aria-selected="true">Source</button>
+      <button role="tab" id="vResult" aria-selected="false" disabled>Result</button>
+      <button role="tab" id="vCompare" aria-selected="false" disabled>Compare</button>
+      <button role="tab" id="vDepth" aria-selected="false" disabled>Focus map</button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty"><b>No video yet</b>Choose a short clip where the focus moves through the scene.</div>
+      <canvas id="out" hidden></canvas>
+    </div>
+    <div class="compare-ctl" id="cmpCtl">
+      <span>Single frame</span>
+      <input type="range" id="split" min="0" max="100" value="50" aria-label="Comparison split">
+      <span>Stacked</span>
+    </div>
+    <div class="legend" id="legend"><span>First frame</span><i></i><span>Last frame</span></div>
+    <div class="status">
+      <p id="msg"></p>
+      <div class="bar" id="bar"><i id="barFill"></i></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+
+// Title: letters go from blurred to sharp, like a focus pull.
+(() => {
+  const t = $('title'), text = t.textContent; t.textContent = '';
+  const n = text.length;
+  [...text].forEach((ch, i) => {
+    const s = document.createElement('span');
+    s.setAttribute('aria-hidden', 'true');
+    s.textContent = ch === ' ' ? '\u00a0' : ch;
+    const b = Math.max(0, 6 * (1 - i / (n * 0.7)));
+    s.style.filter = b > 0.2 ? `blur(${b.toFixed(1)}px)` : 'none';
+    t.appendChild(s);
+  });
+})();
+
+let src = null;      // loaded source
+let result = null;   // finished stack
+let view = 'source';
+let mode = 'blend';
+let busy = false, cancelReq = false;
+let videoEl = null;
+
+const msg = (text, err) => { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; };
+const progress = f => { $('bar').classList.toggle('on', f !== null); $('barFill').style.width = ((f || 0) * 100).toFixed(1) + '%'; };
+const tick = () => new Promise(r => setTimeout(r, 0));
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+for (const [id, out] of [['frames','framesOut'],['detail','detailOut'],['blend','blendOut']]) {
+  $(id).addEventListener('input', () => { $(out).textContent = $(id).value; });
+}
+
+// ---------- loading ----------
+const drop = $('drop');
+['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) load(ev.dataTransfer.files); });
+$('file').addEventListener('change', e => { if (e.target.files.length) load(e.target.files); });
+
+async function load(list) {
+  if (busy) return;
+  const files = [...list];
+  result = null; setResultTabs(false);
+  msg(''); progress(null);
+  const vid = files.find(f => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name));
+  try {
+    if (vid) {
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.controls = true;
+      v.src = URL.createObjectURL(vid);
+      await new Promise((res, rej) => {
+        v.onloadeddata = res;
+        v.onerror = () => rej(new Error('This browser can’t decode that video. Try another browser, or convert it to MP4 (H.264).'));
+      });
+      try { await v.play(); v.pause(); v.currentTime = 0; } catch (e) {}
+      if (!v.videoWidth) throw new Error('The video has no readable picture.');
+      src = { kind: 'video', video: v, w: v.videoWidth, h: v.videoHeight, duration: v.duration, name: vid.name };
+      videoEl = v;
+      $('t0').value = 0; $('t1').value = (Math.floor(v.duration * 10) / 10).toFixed(1);
+      $('t0').max = $('t1').max = v.duration.toFixed(1);
+      $('frameRow').hidden = false; $('rangeRow').hidden = false;
+      $('fname').textContent = `${vid.name} · ${v.videoWidth}×${v.videoHeight}, ${v.duration.toFixed(1)} s`;
+    } else {
+      const imgs = files.filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(f.name))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      if (imgs.length < 2) throw new Error('Choose a video, or at least two photos taken at different focus distances.');
+      if (imgs.length > 255) throw new Error('Use 255 photos or fewer.');
+      const bitmaps = [];
+      for (const f of imgs) {
+        try { bitmaps.push(await createImageBitmap(f)); }
+        catch (e) { throw new Error(`Couldn’t read ${f.name}. HEIC photos need converting to JPEG first.`); }
+      }
+      src = { kind: 'images', bitmaps, w: bitmaps[0].width, h: bitmaps[0].height, name: imgs[0].name };
+      videoEl = null;
+      $('frameRow').hidden = true; $('rangeRow').hidden = true;
+      $('fname').textContent = `${imgs.length} photos · ${bitmaps[0].width}×${bitmaps[0].height}`;
+    }
+    $('opts').disabled = false;
+    setView('source');
+    msg('Ready. Adjust the settings if you like, then stack.');
+  } catch (e) {
+    src = null; $('opts').disabled = true;
+    msg(e.message, true);
+  }
+}
+
+// ---------- image maths ----------
+function boxH(s, d, W, H, r) {
+  for (let y = 0; y < H; y++) {
+    const o = y * W; let sum = 0, cnt = 0;
+    for (let x = 0; x <= r && x < W; x++) { sum += s[o + x]; cnt++; }
+    for (let x = 0; x < W; x++) {
+      d[o + x] = sum / cnt;
+      const a = x + r + 1, b = x - r;
+      if (a < W) { sum += s[o + a]; cnt++; }
+      if (b >= 0) { sum -= s[o + b]; cnt--; }
+    }
+  }
+}
+function boxV(s, d, W, H, r) {
+  for (let x = 0; x < W; x++) {
+    let sum = 0, cnt = 0;
+    for (let y = 0; y <= r && y < H; y++) { sum += s[y * W + x]; cnt++; }
+    for (let y = 0; y < H; y++) {
+      d[y * W + x] = sum / cnt;
+      const a = y + r + 1, b = y - r;
+      if (a < H) { sum += s[a * W + x]; cnt++; }
+      if (b >= 0) { sum -= s[b * W + x]; cnt--; }
+    }
+  }
+}
+
+// Local sharpness: squared Laplacian, smoothed with two box-blur passes.
+function sharpness(d, W, H, r, g, lap, tmp, E) {
+  const P = W * H;
+  for (let j = 0, q = 0; j < P; j++, q += 4) g[j] = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2];
+  lap.fill(0);
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1, j = y * W + 1; x < W - 1; x++, j++) {
+      const v = 4 * g[j] - g[j - 1] - g[j + 1] - g[j - W] - g[j + W];
+      lap[j] = v * v;
+    }
+  }
+  boxH(lap, tmp, W, H, r); boxV(tmp, E, W, H, r);
+  boxH(E, tmp, W, H, r); boxV(tmp, E, W, H, r);
+}
+
+const lowC = mk(1, 1), lowX = lowC.getContext('2d', { willReadFrequently: true });
+function lowGray(c, lw, lh) {
+  lowC.width = lw; lowC.height = lh;
+  lowX.imageSmoothingEnabled = true; lowX.imageSmoothingQuality = 'high';
+  lowX.drawImage(c, 0, 0, lw, lh);
+  const d = lowX.getImageData(0, 0, lw, lh).data;
+  const g = new Float32Array(lw * lh), t = new Float32Array(lw * lh);
+  for (let j = 0, q = 0; j < g.length; j++, q += 4) g[j] = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2];
+  boxH(g, t, lw, lh, 1); boxV(t, g, lw, lh, 1);
+  return g;
+}
+
+// Find scale + shift that maps frame F onto reference R (low-res grayscale).
+function estimate(R, F, lw, lh) {
+  const cx = lw / 2, cy = lh / 2;
+  let mR = 0, mF = 0;
+  for (let i = 0; i < R.length; i++) { mR += R[i]; mF += F[i]; }
+  mR /= R.length; mF /= F.length;
+  const x0 = Math.floor(lw * 0.12), x1 = Math.floor(lw * 0.88), y0 = Math.floor(lh * 0.12), y1 = Math.floor(lh * 0.88);
+  function cost(s, dx, dy, step) {
+    let sum = 0, n = 0; const is = 1 / s;
+    for (let y = y0; y < y1; y += step) {
+      const sy = (y - cy - dy) * is + cy, iy = Math.floor(sy), fy = sy - iy;
+      if (iy < 0 || iy >= lh - 1) continue;
+      for (let x = x0; x < x1; x += step) {
+        const sx = (x - cx - dx) * is + cx, ix = Math.floor(sx), fx = sx - ix;
+        if (ix < 0 || ix >= lw - 1) continue;
+        const o = iy * lw + ix;
+        const v = (F[o] * (1 - fx) + F[o + 1] * fx) * (1 - fy) + (F[o + lw] * (1 - fx) + F[o + lw + 1] * fx) * fy;
+        sum += Math.abs(R[y * lw + x] - mR - (v - mF)); n++;
+      }
+    }
+    return n ? sum / n : 1e9;
+  }
+  let best = { s: 1, dx: 0, dy: 0, c: cost(1, 0, 0, 2) };
+  for (let si = -10; si <= 10; si++) {
+    const s = 1 + si * 0.005;
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const c = cost(s, dx, dy, 2);
+      if (c < best.c) best = { s, dx, dy, c };
+    }
+  }
+  const b0 = { ...best };
+  best.c = cost(best.s, best.dx, best.dy, 1);
+  for (let si = -5; si <= 5; si++) {
+    const s = b0.s + si * 0.001;
+    for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+      const dx = b0.dx + b * 0.25, dy = b0.dy + a * 0.25;
+      const c = cost(s, dx, dy, 1);
+      if (c < best.c) best = { s, dx, dy, c };
+    }
+  }
+  return best;
+}
+
+function seek(v, t) {
+  return new Promise(res => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; v.removeEventListener('seeked', fin); res(); };
+    v.addEventListener('seeked', fin);
+    v.currentTime = Math.min(Math.max(0, t), Math.max(0, v.duration - 0.01));
+    setTimeout(fin, 4000);
+  });
+}
+
+// ---------- stacking ----------
+$('go').addEventListener('click', () => { if (busy) { cancelReq = true; return; } stack(); });
+
+async function stack() {
+  if (!src) return;
+  busy = true; cancelReq = false;
+  $('go').textContent = 'Stop'; $('go').classList.remove('primary');
+  [...$('opts').elements].forEach(el => { if (el.id !== 'go') el.disabled = true; });
+  $('saveBtn').disabled = true; $('shareBtn').disabled = true;
+  try {
+    const maxSide = $('size').value === 'full' ? Infinity : +$('size').value;
+    const sc = Math.min(1, maxSide / Math.max(src.w, src.h));
+    const W = Math.max(2, Math.round(src.w * sc)), H = Math.max(2, Math.round(src.h * sc));
+    let N, times = null;
+    if (src.kind === 'video') {
+      let t0 = Math.max(0, +$('t0').value || 0), t1 = Math.min(src.duration, +$('t1').value || src.duration);
+      if (t1 <= t0) throw new Error('End time must be later than start time.');
+      N = +$('frames').value;
+      times = Array.from({ length: N }, (_, i) => t0 + (t1 - t0) * (N === 1 ? 0 : i / (N - 1)));
+      videoEl.pause();
+    } else N = src.bitmaps.length;
+
+    const frameC = mk(W, H), fx = frameC.getContext('2d', { willReadFrequently: true });
+    const workC = mk(W, H), wx = workC.getContext('2d', { willReadFrequently: true });
+    fx.imageSmoothingQuality = 'high'; wx.imageSmoothingQuality = 'high';
+    const grab = async i => {
+      if (src.kind === 'video') { await seek(videoEl, times[i]); fx.drawImage(videoEl, 0, 0, W, H); }
+      else fx.drawImage(src.bitmaps[i], 0, 0, W, H);
+    };
+
+    const P = W * H;
+    let g, lap, tmp, E, sw, sr, sg, sb, bestE, best, idx;
+    try {
+      g = new Float32Array(P); lap = new Float32Array(P); tmp = new Float32Array(P); E = new Float32Array(P);
+      sw = new Float32Array(P); sr = new Float32Array(P); sg = new Float32Array(P); sb = new Float32Array(P);
+      bestE = new Float32Array(P).fill(-1); best = new Uint8ClampedArray(P * 4); idx = new Uint8Array(P);
+    } catch (e) { throw new Error('Not enough memory at this size. Pick a smaller output size.'); }
+
+    const m = Math.floor((N - 1) / 2);
+    msg('Reading the reference frame…'); progress(0);
+    await grab(m);
+    const refImg = fx.getImageData(0, 0, W, H);
+    const lsc = 240 / Math.max(W, H);
+    const lw = Math.max(16, Math.round(W * lsc)), lh = Math.max(16, Math.round(H * lsc));
+    const refLow = $('align').checked ? lowGray(frameC, lw, lh) : null;
+    const k = W / lw, cx = W / 2, cy = H / 2;
+    const r = Math.max(1, Math.round(+$('detail').value * Math.max(W, H) / 1920));
+    const p = +$('blend').value, inv = 1 / 64;
+    let L = 0, T = 0, Rr = W, B = H, used = 0;
+
+    for (let i = 0; i < N; i++) {
+      if (cancelReq) break;
+      msg(`Frame ${i + 1} of ${N}${refLow ? ': aligning and measuring sharpness' : ': measuring sharpness'}…`);
+      await grab(i);
+      let s = 1, dx = 0, dy = 0;
+      if (refLow && i !== m) ({ s, dx, dy } = estimate(refLow, lowGray(frameC, lw, lh), lw, lh));
+      const ox = cx - s * cx + dx * k, oy = cy - s * cy + dy * k;
+      wx.setTransform(1, 0, 0, 1, 0, 0); wx.clearRect(0, 0, W, H);
+      wx.setTransform(s, 0, 0, s, ox, oy); wx.drawImage(frameC, 0, 0);
+      wx.setTransform(1, 0, 0, 1, 0, 0);
+      L = Math.max(L, ox); T = Math.max(T, oy); Rr = Math.min(Rr, ox + s * W); B = Math.min(B, oy + s * H);
+      const d = wx.getImageData(0, 0, W, H).data;
+      sharpness(d, W, H, r, g, lap, tmp, E);
+      for (let j = 0, q = 0; j < P; j++, q += 4) {
+        if (d[q + 3] < 250) continue;
+        const e = E[j], x = e * inv + 1e-3;
+        let w = x; for (let n = 1; n < p; n++) w *= x;
+        sw[j] += w; sr[j] += w * d[q]; sg[j] += w * d[q + 1]; sb[j] += w * d[q + 2];
+        if (e > bestE[j]) { bestE[j] = e; best[q] = d[q]; best[q + 1] = d[q + 1]; best[q + 2] = d[q + 2]; best[q + 3] = 255; idx[j] = i; }
+      }
+      used++;
+      progress((i + 1) / N);
+      if (used % 4 === 0 || i === N - 1) {
+        result = build(W, H, N, sw, sr, sg, sb, best, idx, refImg, { L, T, R: Rr, B, r });
+        setResultTabs(true);
+        if (view === 'source') setView('result'); else render();
+      }
+      await tick();
+    }
+    if (!used) throw new Error('Stopped before any frame was processed.');
+    result = build(W, H, N, sw, sr, sg, sb, best, idx, refImg, { L, T, R: Rr, B, r });
+    setResultTabs(true);
+    if (view === 'source') setView('result'); else render();
+    msg(cancelReq ? `Stopped. Result uses ${used} of ${N} frames.` : `Done. Stacked ${used} frames at ${W}×${H}.`);
+  } catch (e) {
+    msg(e.message || 'Something went wrong while stacking.', true);
+  } finally {
+    busy = false; progress(null);
+    $('go').textContent = 'Stack frames'; $('go').classList.add('primary');
+    [...$('opts').elements].forEach(el => { el.disabled = false; });
+    $('saveBtn').disabled = !result; $('shareBtn').disabled = !result;
+  }
+}
+
+function build(W, H, N, sw, sr, sg, sb, best, idx, refImg, c) {
+  const P = W * H, rd = refImg.data;
+  const blend = new ImageData(W, H), sharp = new ImageData(W, H), depth = new ImageData(W, H);
+  const bd = blend.data, sd = sharp.data, dd = depth.data;
+  const stops = [[43, 58, 140], [47, 163, 154], [242, 208, 75]];
+  for (let j = 0, q = 0; j < P; j++, q += 4) {
+    if (sw[j] > 0) { const iw = 1 / sw[j]; bd[q] = sr[j] * iw; bd[q + 1] = sg[j] * iw; bd[q + 2] = sb[j] * iw; }
+    else { bd[q] = rd[q]; bd[q + 1] = rd[q + 1]; bd[q + 2] = rd[q + 2]; }
+    bd[q + 3] = 255;
+    if (best[q + 3]) { sd[q] = best[q]; sd[q + 1] = best[q + 1]; sd[q + 2] = best[q + 2]; }
+    else { sd[q] = rd[q]; sd[q + 1] = rd[q + 1]; sd[q + 2] = rd[q + 2]; }
+    sd[q + 3] = 255;
+    const t = N > 1 ? idx[j] / (N - 1) : 0, u = t * 2, a = stops[u < 1 ? 0 : 1], b = stops[u < 1 ? 1 : 2], f = u < 1 ? u : u - 1;
+    dd[q] = a[0] + (b[0] - a[0]) * f; dd[q + 1] = a[1] + (b[1] - a[1]) * f; dd[q + 2] = a[2] + (b[2] - a[2]) * f; dd[q + 3] = 255;
+  }
+  const pad = Math.min(4, c.r);
+  let x = Math.ceil(c.L) + pad, y = Math.ceil(c.T) + pad, x2 = Math.floor(c.R) - pad, y2 = Math.floor(c.B) - pad;
+  let crop = (x2 - x > W * 0.5 && y2 - y > H * 0.5) ? { x, y, w: x2 - x, h: y2 - y } : { x: 0, y: 0, w: W, h: H };
+  const toC = img => { const cv = mk(W, H); cv.getContext('2d').putImageData(img, 0, 0); return cv; };
+  return { W, H, blend: toC(blend), sharp: toC(sharp), depth: toC(depth), ref: toC(refImg), crop };
+}
+
+// ---------- views ----------
+const tabs = { source: $('vSource'), result: $('vResult'), compare: $('vCompare'), depth: $('vDepth') };
+Object.entries(tabs).forEach(([k, b]) => b.addEventListener('click', () => setView(k)));
+function setResultTabs(on) { ['result', 'compare', 'depth'].forEach(k => tabs[k].disabled = !on); }
+function setView(v) {
+  view = v;
+  Object.entries(tabs).forEach(([k, b]) => b.setAttribute('aria-selected', k === v ? 'true' : 'false'));
+  render();
+}
+$('split').addEventListener('input', render);
+$('crop').addEventListener('change', render);
+$('mBlend').addEventListener('click', () => setMode('blend'));
+$('mSharp').addEventListener('click', () => setMode('sharp'));
+function setMode(m) {
+  mode = m;
+  $('mBlend').setAttribute('aria-pressed', m === 'blend'); $('mSharp').setAttribute('aria-pressed', m === 'sharp');
+  render();
+}
+
+function region() {
+  return $('crop').checked ? result.crop : { x: 0, y: 0, w: result.W, h: result.H };
+}
+function outCanvas(which) {
+  const c = region(), cv = mk(c.w, c.h);
+  cv.getContext('2d').drawImage(result[which], c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+  return cv;
+}
+
+function render() {
+  const stage = $('stage'), out = $('out');
+  $('cmpCtl').classList.toggle('on', view === 'compare' && !!result);
+  $('legend').classList.toggle('on', view === 'depth' && !!result);
+  [...stage.querySelectorAll('video')].forEach(v => { if (view !== 'source' || v !== videoEl) v.remove(); });
+  if (view === 'source') {
+    out.hidden = true;
+    if (!src) { $('empty').hidden = false; return; }
+    $('empty').hidden = true;
+    if (src.kind === 'video') { if (!videoEl.isConnected) stage.appendChild(videoEl); }
+    else {
+      out.hidden = false; out.width = src.w; out.height = src.h;
+      out.getContext('2d').drawImage(src.bitmaps[0], 0, 0);
+    }
+    return;
+  }
+  if (!result) return;
+  $('empty').hidden = true; out.hidden = false;
+  const c = region(); out.width = c.w; out.height = c.h;
+  const x = out.getContext('2d');
+  if (view === 'result') x.drawImage(result[mode], c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+  else if (view === 'depth') x.drawImage(result.depth, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+  else {
+    const sx = Math.round(c.w * $('split').value / 100);
+    x.drawImage(result[mode], c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+    if (sx > 0) x.drawImage(result.ref, c.x, c.y, sx, c.h, 0, 0, sx, c.h);
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#C81E63';
+    x.fillRect(Math.max(0, sx - 1), 0, Math.max(2, Math.round(c.w / 500)), c.h);
+  }
+}
+
+// ---------- saving ----------
+async function resultFile() {
+  const png = $('fmt').value === 'png';
+  const cv = outCanvas(mode);
+  const blob = await new Promise(r => cv.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.95));
+  if (!blob) throw new Error('Couldn’t encode the image. Try JPEG or a smaller size.');
+  const base = (src && src.name ? src.name.replace(/\.[^.]+$/, '') : 'focus') + '-stacked';
+  return new File([blob], base + (png ? '.png' : '.jpg'), { type: blob.type });
+}
+
+$('saveBtn').addEventListener('click', async () => {
+  if (!result) return;
+  try {
+    const file = await resultFile();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    msg(`Saved ${file.name} to your downloads.`);
+  } catch (e) { msg(e.message, true); }
+});
+
+// Share sheet (on Android this offers saving to the gallery, Drive, messaging apps…)
+try {
+  const probe = new File([new Blob(['x'], { type: 'image/png' })], 'x.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [probe] })) $('shareBtn').hidden = false;
+} catch (e) {}
+$('shareBtn').addEventListener('click', async () => {
+  if (!result) return;
+  try {
+    const file = await resultFile();
+    await navigator.share({ files: [file], title: 'Focus stack' });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    msg(e && e.message && !e.name ? e.message : 'Couldn’t open the share menu. Use Save image instead.', true);
+  }
+});
+
+// ---------- app install, offline support, share target ----------
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; installEvt = null; });
+$('installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; $('installBtn').hidden = true;
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// Files shared into the app from another app arrive via the service worker.
+(async () => {
+  if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const cache = await caches.open('share-inbox');
+    const keys = await cache.keys();
+    const files = [];
+    for (const req of keys) {
+      const res = await cache.match(req);
+      if (!res) continue;
+      const blob = await res.blob();
+      const name = decodeURIComponent(res.headers.get('x-name') || 'shared');
+      files.push(new File([blob], name, { type: blob.type || res.headers.get('content-type') || '' }));
+      await cache.delete(req);
+    }
+    if (files.length) load(files);
+    else msg('The shared file didn’t arrive. Try choosing it with the button instead.', true);
+  } catch (e) {
+    msg('Couldn’t open the shared file. Try choosing it with the button instead.', true);
+  }
+})();
+})();
+</script>
+</body>
+</html>
